@@ -220,7 +220,14 @@ const createServer = () => {
         return;
       }
 
-      const allowedFields = ['spentAt', 'title', 'amount', 'category', 'note'];
+      const allowedFields = [
+        'userId',
+        'spentAt',
+        'title',
+        'amount',
+        'category',
+        'note',
+      ];
       const updates = {};
 
       allowedFields.forEach((field) => {
@@ -233,6 +240,16 @@ const createServer = () => {
         res.status(400).json({ message: 'Nothing to update' });
 
         return;
+      }
+
+      if (updates.userId !== undefined) {
+        const user = await findUser(updates.userId);
+
+        if (!user) {
+          res.status(400).json({ message: 'User not found' });
+
+          return;
+        }
       }
 
       await expense.update(updates);
