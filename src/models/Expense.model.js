@@ -11,6 +11,10 @@ const Expense = sequelize.define(
       autoIncrement: true,
       primaryKey: true,
     },
+    userId: {
+      type: DataTypes.UUID,
+      allowNull: false,
+    },
     spentAt: {
       type: DataTypes.DATE,
       allowNull: false,
@@ -20,23 +24,20 @@ const Expense = sequelize.define(
       allowNull: false,
     },
     amount: {
-      type: DataTypes.DOUBLE,
+      type: DataTypes.INTEGER,
       allowNull: false,
     },
     category: {
       type: DataTypes.STRING,
-      allowNull: true,
     },
     note: {
       type: DataTypes.TEXT,
-      allowNull: true,
-    },
-    userId: {
-      type: DataTypes.UUID,
-      allowNull: false,
     },
   },
-  { timestamps: false },
+  {
+    tableName: 'expenses',
+    timestamps: false,
+  },
 );
 
 module.exports = {

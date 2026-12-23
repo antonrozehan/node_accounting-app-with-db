@@ -3,12 +3,23 @@
 const express = require('express');
 const cors = require('cors');
 const { Op } = require('sequelize');
+const { validate: isUuidFormat } = require('uuid');
 const {
   models: { User, Expense },
 } = require('./models/models');
 
-const UUID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const INTEGER_ID_PATTERN = /^\d+$/;
+const isUuid = (value) => typeof value === 'string' && isUuidFormat(value);
+const isPositiveInt = (value) => /^\d+$/.test(String(value));
+const isNonEmptyString = (value) => {
+  return typeof value === 'string' && value.trim() !== '';
+};
+
+const asyncHandler = (handler) => (req, res, next) => {
+  Promise.resolve(handler(req, res, next)).catch(next);
+};
+
+const findUser = (id) => (isUuid(id) ? User.findByPk(id) : null);
+const findExpense = (id) => (isPositiveInt(id) ? Expense.findByPk(id) : null);
 
 const createServer = () => {
   const app = express();
@@ -16,167 +27,124 @@ const createServer = () => {
   app.use(cors());
   app.use(express.json());
 
-  app.post('/users', async (req, res, next) => {
-    try {
-      const { name } = req.body || {};
+  app.get(
+    '/users',
+    asyncHandler(async (req, res) => {
+      const users = await User.findAll({ order: [['name', 'ASC']] });
 
-      if (name === undefined || name === null || name === '') {
-        return res.status(400).json({ error: 'Name is required' });
+      res.json(users);
+    }),
+  );
+
+  app.post(
+    '/users',
+    asyncHandler(async (req, res) => {
+      const { name } = req.body;
+
+      if (!isNonEmptyString(name)) {
+        res.status(400).json({ message: 'Name is required' });
+
+        return;
       }
 
       const user = await User.create({ name });
 
-      return res.status(201).json(user);
-    } catch (error) {
-      return next(error);
-    }
-  });
+      res.status(201).json(user);
+    }),
+  );
 
-  app.get('/users', async (req, res, next) => {
-    try {
-      const users = await User.findAll({ order: [['id', 'ASC']] });
-
-      return res.status(200).json(users);
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  app.get('/users/:id', async (req, res, next) => {
-    try {
-      if (!UUID_PATTERN.test(req.params.id)) {
-        return res.status(404).json({ error: 'User not found' });
-      }
-
-      const user = await User.findByPk(req.params.id);
+  app.get(
+    '/users/:id',
+    asyncHandler(async (req, res) => {
+      const user = await findUser(req.params.id);
 
       if (!user) {
-        return res.status(404).json({ error: 'User not found' });
+        res.status(404).json({ message: 'User not found' });
+
+        return;
       }
 
-      return res.status(200).json(user);
-    } catch (error) {
-      return next(error);
-    }
-  });
+      res.json(user);
+    }),
+  );
 
-  app.patch('/users/:id', async (req, res, next) => {
-    try {
-      if (!UUID_PATTERN.test(req.params.id)) {
-        return res.status(404).json({ error: 'User not found' });
-      }
-
-      const user = await User.findByPk(req.params.id);
+  app.patch(
+    '/users/:id',
+    asyncHandler(async (req, res) => {
+      const user = await findUser(req.params.id);
 
       if (!user) {
-        return res.status(404).json({ error: 'User not found' });
+        res.status(404).json({ message: 'User not found' });
+
+        return;
       }
 
-      const { name } = req.body || {};
+      const { name } = req.body;
 
-      if (name !== undefined) {
-        if (name === null || name === '') {
-          return res.status(400).json({ error: 'Name is required' });
-        }
+      if (!isNonEmptyString(name)) {
+        res.status(400).json({ message: 'Name is required' });
 
-        await user.update({ name });
+        return;
       }
 
-      return res.status(200).json(user);
-    } catch (error) {
-      return next(error);
-    }
-  });
+      await user.update({ name });
 
-  app.delete('/users/:id', async (req, res, next) => {
-    try {
-      if (!UUID_PATTERN.test(req.params.id)) {
-        return res.status(404).json({ error: 'User not found' });
-      }
+      res.json(user);
+    }),
+  );
 
-      const user = await User.findByPk(req.params.id);
+  app.delete(
+    '/users/:id',
+    asyncHandler(async (req, res) => {
+      const user = await findUser(req.params.id);
 
       if (!user) {
-        return res.status(404).json({ error: 'User not found' });
+        res.status(404).json({ message: 'User not found' });
+
+        return;
       }
 
+      await Expense.destroy({ where: { userId: user.id } });
       await user.destroy();
 
-      return res.status(204).end();
-    } catch (error) {
-      return next(error);
-    }
-  });
+      res.sendStatus(204);
+    }),
+  );
 
-  app.post('/expenses', async (req, res, next) => {
-    try {
-      const { spentAt, title, amount, userId, category, note } = req.body || {};
-
-      if (
-        spentAt === undefined ||
-        spentAt === null ||
-        title === undefined ||
-        title === null ||
-        amount === undefined ||
-        amount === null ||
-        userId === undefined ||
-        userId === null ||
-        userId === '' ||
-        !UUID_PATTERN.test(userId)
-      ) {
-        return res.status(400).json({ error: 'Required fields are missing' });
-      }
-
-      const user = await User.findByPk(userId);
-
-      if (!user) {
-        return res.status(400).json({ error: 'User not found' });
-      }
-
-      const expense = await Expense.create({
-        spentAt,
-        title,
-        amount,
-        userId,
-        category,
-        note,
-      });
-
-      return res.status(201).json(expense);
-    } catch (error) {
-      return next(error);
-    }
-  });
-
-  app.get('/expenses', async (req, res, next) => {
-    try {
+  app.get(
+    '/expenses',
+    asyncHandler(async (req, res) => {
+      const { userId, categories, from, to } = req.query;
       const where = {};
-      const { userId, from, to, categories } = req.query;
-      const spentAt = {};
 
-      if (userId !== undefined) {
+      if (userId) {
+        if (!isUuid(userId)) {
+          res.json([]);
+
+          return;
+        }
+
         where.userId = userId;
       }
 
-      if (from !== undefined) {
-        spentAt[Op.gte] = from;
-      }
-
-      if (to !== undefined) {
-        spentAt[Op.lte] = to;
-      }
-
-      if (Object.keys(spentAt).length > 0) {
-        where.spentAt = spentAt;
-      }
-
-      if (categories !== undefined) {
+      if (categories) {
         where.category = {
-          [Op.in]: categories
+          [Op.in]: String(categories)
             .split(',')
-            .map((category) => category.trim())
-            .filter(Boolean),
+            .map((category) => category.trim()),
         };
+      }
+
+      if (from || to) {
+        where.spentAt = {};
+
+        if (from) {
+          where.spentAt[Op.gte] = new Date(from);
+        }
+
+        if (to) {
+          where.spentAt[Op.lte] = new Date(to);
+        }
       }
 
       const expenses = await Expense.findAll({
@@ -184,114 +152,121 @@ const createServer = () => {
         order: [['id', 'ASC']],
       });
 
-      return res.status(200).json(expenses);
-    } catch (error) {
-      return next(error);
-    }
-  });
+      res.json(expenses);
+    }),
+  );
 
-  app.get('/expenses/:id', async (req, res, next) => {
-    try {
-      if (!INTEGER_ID_PATTERN.test(req.params.id)) {
-        return res.status(404).json({ error: 'Expense not found' });
+  app.post(
+    '/expenses',
+    asyncHandler(async (req, res) => {
+      const { userId, spentAt, title, amount, category, note } = req.body;
+
+      if (
+        !isUuid(userId) ||
+        !spentAt ||
+        Number.isNaN(new Date(spentAt).getTime()) ||
+        !isNonEmptyString(title) ||
+        !Number.isInteger(amount)
+      ) {
+        res.status(400).json({ message: 'Required fields are missing' });
+
+        return;
       }
 
-      const expense = await Expense.findByPk(req.params.id);
+      const user = await User.findByPk(userId);
+
+      if (!user) {
+        res.status(400).json({ message: 'User not found' });
+
+        return;
+      }
+
+      const expense = await Expense.create({
+        userId,
+        spentAt,
+        title,
+        amount,
+        category,
+        note,
+      });
+
+      res.status(201).json(expense);
+    }),
+  );
+
+  app.get(
+    '/expenses/:id',
+    asyncHandler(async (req, res) => {
+      const expense = await findExpense(req.params.id);
 
       if (!expense) {
-        return res.status(404).json({ error: 'Expense not found' });
+        res.status(404).json({ message: 'Expense not found' });
+
+        return;
       }
 
-      return res.status(200).json(expense);
-    } catch (error) {
-      return next(error);
-    }
-  });
+      res.json(expense);
+    }),
+  );
 
-  app.patch('/expenses/:id', async (req, res, next) => {
-    try {
-      if (!INTEGER_ID_PATTERN.test(req.params.id)) {
-        return res.status(404).json({ error: 'Expense not found' });
-      }
-
-      const expense = await Expense.findByPk(req.params.id);
+  app.patch(
+    '/expenses/:id',
+    asyncHandler(async (req, res) => {
+      const expense = await findExpense(req.params.id);
 
       if (!expense) {
-        return res.status(404).json({ error: 'Expense not found' });
+        res.status(404).json({ message: 'Expense not found' });
+
+        return;
       }
 
-      const fields = [
-        'spentAt',
-        'title',
-        'amount',
-        'category',
-        'note',
-        'userId',
-      ];
-      const updates = Object.fromEntries(
-        fields
-          .filter((field) => req.body && req.body[field] !== undefined)
-          .map((field) => [field, req.body[field]]),
-      );
+      const allowedFields = ['spentAt', 'title', 'amount', 'category', 'note'];
+      const updates = {};
 
-      if (updates.userId !== undefined) {
-        if (!UUID_PATTERN.test(updates.userId)) {
-          return res.status(400).json({ error: 'User not found' });
+      allowedFields.forEach((field) => {
+        if (req.body[field] !== undefined) {
+          updates[field] = req.body[field];
         }
+      });
 
-        const user = await User.findByPk(updates.userId);
+      if (Object.keys(updates).length === 0) {
+        res.status(400).json({ message: 'Nothing to update' });
 
-        if (!user) {
-          return res.status(400).json({ error: 'User not found' });
-        }
+        return;
       }
 
       await expense.update(updates);
 
-      return res.status(200).json(expense);
-    } catch (error) {
-      return next(error);
-    }
-  });
+      res.json(expense);
+    }),
+  );
 
-  app.delete('/expenses/:id', async (req, res, next) => {
-    try {
-      if (!INTEGER_ID_PATTERN.test(req.params.id)) {
-        return res.status(404).json({ error: 'Expense not found' });
-      }
-
-      const expense = await Expense.findByPk(req.params.id);
+  app.delete(
+    '/expenses/:id',
+    asyncHandler(async (req, res) => {
+      const expense = await findExpense(req.params.id);
 
       if (!expense) {
-        return res.status(404).json({ error: 'Expense not found' });
+        res.status(404).json({ message: 'Expense not found' });
+
+        return;
       }
 
       await expense.destroy();
 
-      return res.status(204).end();
-    } catch (error) {
-      return next(error);
-    }
-  });
+      res.sendStatus(204);
+    }),
+  );
 
-  app.use((error, req, res, next) => {
-    if (res.headersSent) {
-      return next(error);
-    }
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    if (err.name === 'SequelizeValidationError') {
+      res.status(400).json({ message: err.message });
 
-    if (
-      error instanceof SyntaxError &&
-      error.status === 400 &&
-      'body' in error
-    ) {
-      return res.status(400).json({ error: 'Invalid JSON body' });
+      return;
     }
 
-    return res.status(500).json({ error: error.message });
-  });
-
-  app.use((req, res) => {
-    return res.status(404).json({ error: 'Route not found' });
+    res.status(500).json({ message: 'Internal server error' });
   });
 
   return app;
