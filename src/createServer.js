@@ -39,7 +39,7 @@ const createServer = () => {
   app.post(
     '/users',
     asyncHandler(async (req, res) => {
-      const { name } = req.body;
+      const { name } = req.body || {};
 
       if (!isNonEmptyString(name)) {
         res.status(400).json({ message: 'Name is required' });
@@ -79,7 +79,7 @@ const createServer = () => {
         return;
       }
 
-      const { name } = req.body;
+      const { name } = req.body || {};
 
       if (!isNonEmptyString(name)) {
         res.status(400).json({ message: 'Name is required' });
@@ -159,7 +159,8 @@ const createServer = () => {
   app.post(
     '/expenses',
     asyncHandler(async (req, res) => {
-      const { userId, spentAt, title, amount, category, note } = req.body;
+      const { userId, spentAt, title, amount, category, note } =
+        req.body || {};
 
       if (
         !isUuid(userId) ||
@@ -229,10 +230,11 @@ const createServer = () => {
         'note',
       ];
       const updates = {};
+      const body = req.body || {};
 
       allowedFields.forEach((field) => {
-        if (req.body[field] !== undefined) {
-          updates[field] = req.body[field];
+        if (body[field] !== undefined) {
+          updates[field] = body[field];
         }
       });
 
